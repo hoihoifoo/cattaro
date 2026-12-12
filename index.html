@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#2a1a0e">
+  <title>CatTaro Sort</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #2a1a0e;
+      font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      user-select: none; -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* 載入畫面：整張主視覺圖，cover 填滿 */
+    #loader {
+      position: fixed; inset: 0; z-index: 2;
+      background-image: url("TemplateData/splash.jpg");
+      background-size: cover;
+      background-position: center top;
+      background-repeat: no-repeat;
+      transition: opacity .4s ease;
+    }
+
+    /* 最底部漸暗，令進度條睇得清 */
+    #scrim {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      height: 22%;
+      background: linear-gradient(to top, rgba(24, 12, 4, .82), rgba(24, 12, 4, 0));
+      pointer-events: none;
+    }
+
+    /* 進度條：貼住畫面最底 */
+    #barWrap {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      height: calc(10px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: rgba(0, 0, 0, .38);
+    }
+    #bar {
+      width: 0%; height: 10px;
+      background: linear-gradient(180deg, #ffd97a, #f5a02a);
+      box-shadow: 0 0 12px rgba(255, 190, 80, .55);
+      transition: width .18s ease-out;
+    }
+
+    #hint {
+      position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+      text-align: center; color: rgba(255, 245, 225, .78);
+      font-size: 13px; letter-spacing: .6px;
+      text-shadow: 0 1px 3px rgba(0,0,0,.6);
+    }
+
+    #retry {
+      display: none;
+      position: absolute; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      padding: 14px 34px;
+      border: none; border-radius: 999px;
+      background: linear-gradient(180deg, #ffd97a, #f5a02a);
+      color: #3a1f08; font-size: 17px; font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+    }
+    #retry.show { display: block; }
+
+    #unity-canvas {
+      display: none;
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      background: #2a1a0e;
+      outline: none;
+    }
+    body.ready #unity-canvas { display: block; }
+    body.ready #loader { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="loader">
+    <div id="scrim"></div>
+    <div id="hint">載入中… Loading…</div>
+    <div id="barWrap"><div id="bar"></div></div>
+    <button id="retry">重試 · RETRY</button>
+  </div>
+
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+  <script src="Build/v1.3.4/web.loader.js"></script>
+  <script>
+    (function () {
+      var canvas = document.querySelector("#unity-canvas");
+      var bar = document.getElementById("bar");
+      var hint = document.getElementById("hint");
+      var retry = document.getElementById("retry");
+      retry.addEventListener("click", function () {
+        retry.classList.remove("show");
+        hint.textContent = "載入中… Loading…";
+        location.reload();
+      });
+
+      var config = {
+        dataUrl: "Build/v1.3.4/web.data.unityweb",
+        frameworkUrl: "Build/v1.3.4/web.framework.js.unityweb",
+        codeUrl: "Build/v1.3.4/web.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "CatTaro",
+        productName: "CatTaro Sort",
+        productVersion: "0.1.0",
+        showBanner: function (msg, type) {
+          if (type === "error") { hint.textContent = "網絡唔穩定，載入中斷 · Connection lost while loading"; retry.classList.add("show"); }
+        }
+      };
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      }
+
+      createUnityInstance(canvas, config, function (progress) {
+        bar.style.width = Math.round(progress * 100) + "%";
+      }).then(function (instance) {
+        window.unityInstance = instance;
+        document.body.classList.add("ready");
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock("portrait").catch(function () {});
+        }
+      }).catch(function (message) {
+        // 最常見係手機下載途中斷線（wasm 抓唔到），唔好彈一堆 stack trace 嚇玩家
+        console.error("[load]", message);
+        bar.style.width = "0%";
+        hint.textContent = "網絡唔穩定，載入中斷 · Connection lost while loading";
+        retry.classList.add("show");
+      });
+    })();
+  </script>
+<!-- ios-audio-unlock -->
+<script>
+(function(){
+  var done = false;
+  function unlock(){
+    if (done) return;
+    try {
+      var m = (window.unityInstance && window.unityInstance.Module) || window.Module;
+      if (!m) return;
+      var ctx = (m.WEBAudio && m.WEBAudio.audioContext) || m.audioContext || null;
+      if (ctx) {
+        if (ctx.state === 'suspended') ctx.resume();
+        done = true;
+      }
+    } catch (e) {}
+  }
+  ['touchstart','touchend','pointerdown','mousedown','click'].forEach(function(ev){
+    document.addEventListener(ev, unlock, { passive: true });
+  });
+})();
+</script>
+</body>
+</html>
